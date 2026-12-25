@@ -6,7 +6,7 @@ namespace Cropmark
 {
     class Settings
     {
-        public bool AutoCopy = true, AutoSave = true, KeepInTray = true, TrayHintShown = false;
+        public bool AutoCopy = true, AutoSave = true, KeepInTray = true, RecordSound = true, TrayHintShown = false;
         public string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Cropmark");
 
         // CROPMARK_DATA lets tests run without touching the user's own settings.
@@ -36,6 +36,7 @@ namespace Cropmark
                 s.AutoCopy = Flag(map, "AutoCopy", s.AutoCopy);
                 s.AutoSave = Flag(map, "AutoSave", s.AutoSave);
                 s.KeepInTray = Flag(map, "KeepInTray", s.KeepInTray);
+                s.RecordSound = Flag(map, "RecordSound", s.RecordSound);
                 s.TrayHintShown = Flag(map, "TrayHintShown", s.TrayHintShown);
                 string f;
                 if (map.TryGetValue("Folder", out f) && f.Trim().Length > 0) s.Folder = f;
@@ -57,7 +58,7 @@ namespace Cropmark
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
                 File.WriteAllLines(FilePath, new[] {
-                    "AutoCopy=" + AutoCopy, "AutoSave=" + AutoSave, "KeepInTray=" + KeepInTray,
+                    "AutoCopy=" + AutoCopy, "AutoSave=" + AutoSave, "KeepInTray=" + KeepInTray, "RecordSound=" + RecordSound,
                     "TrayHintShown=" + TrayHintShown, "Folder=" + Folder });
             }
             catch (IOException) { }

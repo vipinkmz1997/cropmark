@@ -8,7 +8,7 @@ using GDI = System.Drawing;
 
 namespace Cropmark
 {
-    /// <summary>Records part of the desktop to an MP4 file, using the H.264 encoder built into Windows. No sound.</summary>
+    /// <summary>Records part of the desktop to an MP4 file, using the H.264 encoder built into Windows, with or without the computer's sound.</summary>
     class Recorder
     {
         const int Fps = 30;
@@ -21,6 +21,7 @@ namespace Cropmark
         long frames;
 
         public readonly string Path;
+        public readonly bool Sound;
         public System.Windows.Media.Imaging.BitmapSource Poster;
         public TimeSpan Elapsed { get { return clock.Elapsed; } }
         public bool Paused { get { return !clock.IsRunning; } }
@@ -29,8 +30,9 @@ namespace Cropmark
 
         public static bool CanRecord(Int32Rect r) { return r.Width >= 64 && r.Height >= 64; }
 
-        public Recorder(Int32Rect desktopArea, string path)
+        public Recorder(Int32Rect desktopArea, string path, bool sound)
         {
+            Sound = sound;
             // H.264 needs even dimensions.
             area = new Int32Rect(desktopArea.X, desktopArea.Y, desktopArea.Width & ~1, desktopArea.Height & ~1);
             Path = path;
@@ -63,9 +65,9 @@ namespace Cropmark
             {
                 MF.Check(MF.MFStartup(0x20070, 0));
                 started = true;
-                int stream;
-                writer = Open(out stream);
-                Capture(writer, stream);
+                int stream, soundStream;
+                writer = Open(out stream, out soundStream);
+                Capture(writer, stream, soundStream);
                 if (frames > 0) MF.Check(writer.DoFinalize());
             }
             catch (Exception ex) { error = ex; }
@@ -76,7 +78,7 @@ namespace Cropmark
             }
         }
 
-        IMFSinkWriter Open(out int stream)
+        IMFSinkWriter Open(out int stream, out int soundStream)
         {
             IMFSinkWriter w;
             MF.Check(MF.MFCreateSinkWriterFromURL(partial, IntPtr.Zero, IntPtr.Zero, out w));
@@ -88,15 +90,30 @@ namespace Cropmark
             var input = MF.VideoType(MF.Rgb32, area.Width, area.Height, Fps);
             ((IMFAttributes)input).SetUINT32(ref MF.DefaultStride, area.Width * 4);
             MF.Check(w.SetInputMediaType(stream, input, IntPtr.Zero));
+            soundStream = -1;
+            if (Sound)
+            {
+                var aac = MF.SoundType(MF.Aac);
+                MF.Check(((IMFAttributes)aac).SetUINT32(ref MF.BytesPerSecond, 24000)); // 192 kbit/s
+                MF.Check(w.AddStream(aac, out soundStream));
+                MF.Check(w.SetInputMediaType(soundStream, MF.SoundType(MF.Pcm), IntPtr.Zero));
+            }
             MF.Check(w.BeginWriting());
             return w;
         }
 
-        void Capture(IMFSinkWriter writer, int stream)
+        void Capture(IMFSinkWriter writer, int stream, int soundStream)
         {
             int stride = area.Width * 4, size = stride * area.Height;
             const long tick = 10000000 / Fps;
             long last = -tick;
+            SystemSound sound = null;
+            if (Sound) sound = new SystemSound(delegate { return clock.Elapsed; }, delegate { return Paused; }, delegate(byte[] data, int bytes, long at)
+            {
+                var pin = GCHandle.Alloc(data, GCHandleType.Pinned);
+                try { Write(writer, soundStream, pin.AddrOfPinnedObject(), bytes, at * 10000000 / SystemSound.Rate, (long)bytes / SystemSound.Frame * 10000000 / SystemSound.Rate); }
+                finally { pin.Free(); }
+            });
             IntPtr pixels = Marshal.AllocHGlobal(size);
             timeBeginPeriod(1); // the default 15 ms sleep steps are too coarse for 30 frames a second
             try
@@ -106,6 +123,7 @@ namespace Cropmark
                 {
                     while (!stop)
                     {
+                        if (sound != null) sound.Pump();
                         long now = clock.Elapsed.Ticks;
                         if (now - last < tick) { Thread.Sleep(Paused ? 20 : (int)Math.Max(1, (tick - (now - last)) / 10000)); continue; }
                         try
@@ -130,12 +148,14 @@ namespace Cropmark
                         last = now - last < 2 * tick ? last + tick : now;
                         frames++;
                     }
+                    clock.Stop();
+                    if (sound != null) sound.Finish();
                 }
             }
-            finally { timeEndPeriod(1); Marshal.FreeHGlobal(pixels); }
+            finally { timeEndPeriod(1); Marshal.FreeHGlobal(pixels); if (sound != null) sound.Dispose(); }
         }
 
-        static void Write(IMFSinkWriter writer, int stream, IntPtr pixels, int size, long time, long duration)
+        static void Write(IMFSinkWriter writer, int stream, IntPtr data, int size, long time, long duration)
         {
             IMFMediaBuffer buffer; IMFSample sample = null;
             MF.Check(MF.MFCreateMemoryBuffer(size, out buffer));
@@ -143,7 +163,7 @@ namespace Cropmark
             {
                 IntPtr p; int max, cur;
                 MF.Check(buffer.Lock(out p, out max, out cur));
-                MF.CopyMemory(p, pixels, new UIntPtr((uint)size));
+                MF.CopyMemory(p, data, new UIntPtr((uint)size));
                 MF.Check(buffer.Unlock());
                 MF.Check(buffer.SetCurrentLength(size));
                 MF.Check(MF.MFCreateSample(out sample));
@@ -186,12 +206,16 @@ namespace Cropmark
     /// <summary>The few parts of Windows Media Foundation that writing a video needs.</summary>
     static class MF
     {
-        public static Guid AvgBitrate = new Guid("20332624-fb0d-4d9e-bd0d-cbf6786c102e"), DefaultStride = new Guid("644b4e48-1e02-4516-b0eb-c01ca9d49ac6");
-        public static readonly Guid H264 = new Guid("34363248-0000-0010-8000-00aa00389b71"), Rgb32 = new Guid("00000016-0000-0010-8000-00aa00389b71");
+        public static Guid AvgBitrate = new Guid("20332624-fb0d-4d9e-bd0d-cbf6786c102e"), DefaultStride = new Guid("644b4e48-1e02-4516-b0eb-c01ca9d49ac6"),
+            BytesPerSecond = new Guid("1aab75c8-cfef-451c-ab95-ac034b8e1731");
+        public static readonly Guid H264 = new Guid("34363248-0000-0010-8000-00aa00389b71"), Rgb32 = new Guid("00000016-0000-0010-8000-00aa00389b71"),
+            Aac = new Guid("00001610-0000-0010-8000-00aa00389b71"), Pcm = new Guid("00000001-0000-0010-8000-00aa00389b71");
         static Guid major = new Guid("48eba18e-f8c9-4687-bf11-0a74c9f96a8f"), subtype = new Guid("f7e34c9a-42e8-4714-b74b-cb29d72c35e5"),
             video = new Guid("73646976-0000-0010-8000-00aa00389b71"), interlace = new Guid("e2724bb8-e676-4806-b4b2-a8d6efb44ccd"),
             frameSize = new Guid("1652c33d-d6b2-4012-b834-72030849a37d"), frameRate = new Guid("c459a2e8-3d2c-4e44-b132-fee5156c7bb0"),
-            pixelAspect = new Guid("c6376a1e-8d0a-4027-be45-6d9a0ad39bb6");
+            pixelAspect = new Guid("c6376a1e-8d0a-4027-be45-6d9a0ad39bb6"), audio = new Guid("73647561-0000-0010-8000-00aa00389b71"),
+            channels = new Guid("37e48bf5-645e-4c5b-89de-ada9e29b696a"), sampleRate = new Guid("5faeeae7-0290-4c31-9e8a-c534f68d9dba"),
+            sampleBits = new Guid("f2deb57f-40fa-4764-aa33-ed4f2d1ff669"), blockAlign = new Guid("322de230-9eeb-43bd-ab7a-ff412251541d");
 
         [DllImport("mfplat.dll")] public static extern int MFStartup(int version, int flags);
         [DllImport("mfplat.dll")] public static extern int MFShutdown();
@@ -203,6 +227,23 @@ namespace Cropmark
 
         public static void Check(int hr) { Marshal.ThrowExceptionForHR(hr); }
         static long Pair(int a, int b) { return ((long)a << 32) | (uint)b; }
+
+        /// <summary>48 kHz 16-bit stereo, which is what SystemSound delivers.</summary>
+        public static IMFMediaType SoundType(Guid format)
+        {
+            IMFMediaType t;
+            Check(MFCreateMediaType(out t));
+            var a = (IMFAttributes)t;
+            Check(a.SetGUID(ref major, ref audio));
+            Check(a.SetGUID(ref subtype, ref format));
+            Check(a.SetUINT32(ref channels, 2));
+            Check(a.SetUINT32(ref sampleRate, SystemSound.Rate));
+            Check(a.SetUINT32(ref sampleBits, 16));
+            if (format != Pcm) return t;
+            Check(a.SetUINT32(ref blockAlign, SystemSound.Frame));
+            Check(a.SetUINT32(ref BytesPerSecond, SystemSound.Rate * SystemSound.Frame));
+            return t;
+        }
 
         public static IMFMediaType VideoType(Guid format, int w, int h, int fps)
         {
@@ -244,7 +285,8 @@ namespace Cropmark
         [PreserveSig] int SetSampleTime(long t);
         void GetSampleDuration();
         [PreserveSig] int SetSampleDuration(long t);
-        void GetBufferCount(); void GetBufferByIndex(); void ConvertToContiguousBuffer();
+        void GetBufferCount(); void GetBufferByIndex();
+        [PreserveSig] int ConvertToContiguousBuffer(out IMFMediaBuffer b);
         [PreserveSig] int AddBuffer(IMFMediaBuffer b);
     }
 

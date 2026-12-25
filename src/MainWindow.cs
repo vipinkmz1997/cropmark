@@ -155,6 +155,7 @@ namespace Cropmark
         {
             Bind("AutoCopyBox", Set.AutoCopy, delegate(bool v) { Set.AutoCopy = v; });
             Bind("AutoSaveBox", Set.AutoSave, delegate(bool v) { Set.AutoSave = v; });
+            Bind("SoundBox", Set.RecordSound, delegate(bool v) { Set.RecordSound = v; Refresh(); });
             Bind("TrayBox", Set.KeepInTray, delegate(bool v) { Set.KeepInTray = v; });
             Get<TextBlock>("FolderText").Text = Set.Folder;
         }
@@ -304,7 +305,7 @@ namespace Cropmark
         /// <summary>Starts recording part of the desktop, in physical pixels.</summary>
         internal void StartRecording(Int32Rect area)
         {
-            recorder = new Recorder(area, FreePath("Recording " + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss"), ".mp4"));
+            recorder = new Recorder(area, FreePath("Recording " + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss"), ".mp4"), Set.RecordSound);
             bar = new RecordingBar(recorder, area, Win.Resources, FinishRecording);
             bar.Show();
             recorder.Start();
@@ -447,7 +448,7 @@ namespace Cropmark
             string lines = "";
             for (int i = 0; i < 4; i++)
             {
-                Get<Button>(btn[i]).ToolTip = (i == 3 ? "Record the screen, without sound" : "Capture " + what[i].ToLower()) + (hotkeyOk[i] ? " (" + hotkeys[i] + ")" : "");
+                Get<Button>(btn[i]).ToolTip = (i == 3 ? "Record the screen, " + (Set.RecordSound ? "with" : "without") + " computer sound" : "Capture " + what[i].ToLower()) + (hotkeyOk[i] ? " (" + hotkeys[i] + ")" : "");
                 lines += (i > 0 ? "\n" : "") + what[i] + ": " + (hotkeyOk[i] ? hotkeys[i] : "shortcut in use by another app");
             }
             Get<TextBlock>("HotkeyText").Text = lines;

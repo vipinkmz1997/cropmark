@@ -44,7 +44,9 @@ namespace Cropmark
             AutomationProperties.SetName(end, "Stop recording");
             end.Click += delegate { stop(); };
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8) };
-            foreach (UIElement e in new UIElement[] { dot, time, pause, end }) row.Children.Add(e);
+            var sound = new TextBlock { Text = recorder.Sound ? "Sound on" : "No sound", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
+            sound.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            foreach (UIElement e in new UIElement[] { dot, time, sound, pause, end }) row.Children.Add(e);
             Content = row;
             MouseLeftButtonDown += delegate { DragMove(); };
 

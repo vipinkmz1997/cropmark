@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -153,8 +154,12 @@ namespace Cropmark
                 IntPtr ph = new System.Windows.Interop.WindowInteropHelper(patch).Handle;
                 Native.RECT pr; Native.DwmGetWindowAttribute(ph, 9, out pr, 16);
                 var zone = new Int32Rect(pr.Left + 20, pr.Top + 20, 501, 301);
+                // Wireless headphones take most of a second to wake, so play the tone once beforehand.
+                using (var sp = new System.Media.SoundPlayer(SoundCheck.Tone(1.5))) { sp.Load(); sp.Play(); Wait(2600); }
+                set.RecordSound = true;
                 main.StartRecording(zone);
-                Wait(1500);
+                Wait(800);
+                using (var sp = new System.Media.SoundPlayer(SoundCheck.Tone(0.6))) { sp.Load(); sp.Play(); Wait(1000); }
                 var bar = OpenBar();
                 Shoot((FrameworkElement)bar.Content, shots, "recording-bar");
                 bool absent = GrabHasNo(zone, Color.FromRgb(20, 160, 90));
@@ -170,17 +175,30 @@ namespace Cropmark
                 player.MediaFailed += delegate(object s, ExceptionEventArgs e) { bad = e.ErrorException.Message; };
                 player.Open(new Uri(v.Path)); player.Pause();
                 for (int i = 0; i < 50 && !opened && bad == null; i++) Wait(100);
-                double secs = opened && player.NaturalDuration.HasTimeSpan ? player.NaturalDuration.TimeSpan.TotalSeconds : 0;
+                double secs = SoundCheck.PictureLength(v.Path); // MediaPlayer only gives whole seconds
                 Console.WriteLine("      " + (bad ?? player.NaturalVideoWidth + "x" + player.NaturalVideoHeight + ", " + secs.ToString("0.00") + " s, shown as " + v.Length));
                 Check("video opens with even dimensions", player.NaturalVideoWidth == 500 && player.NaturalVideoHeight == 300);
-                Check("the pause is left out", secs > 2.5 && secs < 3.8);
+                Check("the pause is left out", secs > 2.8 && secs < 4.2);
                 Color a = FrameAt(player, 0.5), z = FrameAt(player, secs - 0.15);
                 Console.WriteLine("      start " + a + ", end " + z);
                 Check("video shows what was on screen", Near(a, 20, 160, 90) && Near(z, 200, 40, 40));
                 player.Close();
+                var tone = SoundCheck.Find(v.Path);
+                Check("recording has a sound track as long as the picture", tone != null && Math.Abs(tone.Count * 0.05 - secs) < 0.25);
+                if (tone != null)
+                {
+                    int from = tone.FindIndex(x => x > 60), to = tone.FindLastIndex(x => x > 60);
+                    Console.WriteLine("      sound " + (tone.Count * 0.05).ToString("0.00") + " s, tone from " + (from * 0.05).ToString("0.00") + " to " + ((to + 1) * 0.05).ToString("0.00") + ", strongest " + tone.Max().ToString("0"));
+                    Check("the tone is there at the right time", from * 0.05 > 0.6 && from * 0.05 < 1.3 && (to - from + 1) * 0.05 > 0.45 && (to - from + 1) * 0.05 < 0.8);
+                }
+                set.RecordSound = false;
+                main.StartRecording(new Int32Rect(0, 0, 100, 100)); Wait(500); main.FinishRecording();
+                Capture quiet = main.Items[0];
+                Check("no sound track when the option is off", quiet.Path != v.Path && SoundCheck.Find(quiet.Path) == null);
+                main.Items.Remove(quiet); File.Delete(quiet.Path);
                 Shoot(main.Win, shots, "recording-dark");
                 bool threw = false;
-                var small = new Recorder(new Int32Rect(0, 0, 100, 100), Path.Combine(tmp, "x\\none.mp4"));
+                var small = new Recorder(new Int32Rect(0, 0, 100, 100), Path.Combine(tmp, "x\\none.mp4"), false);
                 small.Pause(); 
                 try { Directory.Delete(Path.Combine(tmp, "x")); small.Start(); Wait(300); small.Stop(); } catch (Exception) { threw = true; }
                 Check("a recording that can't be written reports an error", threw);

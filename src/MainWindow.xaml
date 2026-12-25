@@ -129,6 +129,7 @@
           <StackPanel>
             <CheckBox x:Name="AutoCopyBox" Style="{StaticResource Check}" Content="Copy each capture"/>
             <CheckBox x:Name="AutoSaveBox" Style="{StaticResource Check}" Content="Save each capture"/>
+            <CheckBox x:Name="SoundBox" Style="{StaticResource Check}" Content="Record computer sound" ToolTip="Includes what your PC is playing, not your microphone"/>
             <CheckBox x:Name="TrayBox" Style="{StaticResource Check}" Content="Stay in the tray when closed"/>
             <TextBlock Text="Save folder" Margin="0,4,0,2"/>
             <TextBlock x:Name="FolderText" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" FontSize="12.5" Margin="0,0,0,10"/>

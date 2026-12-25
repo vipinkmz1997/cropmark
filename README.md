@@ -1,7 +1,7 @@
 # Cropmark
 
 A Windows screenshot app: capture an area, a window or a screen, mark it up, then copy or save it.
-The Windows version also records an area or the whole screen as an MP4 video, without sound.
+The Windows version also records an area or the whole screen as an MP4 video, with or without the computer's sound (not the microphone).
 
 [Download the latest installer](https://github.com/vipinkmz1997/cropmark/raw/main/installer/CropmarkSetup.exe)
 
