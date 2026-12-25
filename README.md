@@ -1,8 +1,12 @@
 # Cropmark
 
 A Windows screenshot app: capture an area, a window or a screen, mark it up, then copy or save it.
-Shortcuts from any app: Ctrl+Alt+A (area), Ctrl+Alt+W (window), Ctrl+Alt+S (screen).
-Captures are saved in `Pictures\Cropmark`. There are two versions with the same tools.
+The Windows version also records an area or the whole screen as an MP4 video, without sound.
+
+[Download the latest installer](https://github.com/vipinkmz1997/cropmark/raw/main/installer/CropmarkSetup.exe)
+
+Shortcuts from any app: Ctrl+Alt+A (area), Ctrl+Alt+W (window), Ctrl+Alt+S (screen), and in the Windows version Ctrl+Alt+R (start or stop recording).
+Captures are saved in `Pictures\Cropmark`. There are two versions with the same screenshot and markup tools.
 
 ## Python version (`python\`)
 
@@ -23,3 +27,8 @@ Checks: `python python\test_cropmark.py`
 
 Both programs are unsigned. Smart App Control checks programs every time they start, so while it is on
 it may block Cropmark even after it was installed with the protection off. The Python version works either way.
+
+## Web page (`docs\`)
+
+Served by GitHub Pages from the `docs` folder on `main`. Its download link points at `installer\CropmarkSetup.exe` on `main`,
+so pushing a new installer updates the download.

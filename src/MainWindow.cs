@@ -20,11 +20,13 @@ using Forms = System.Windows.Forms;
 
 namespace Cropmark
 {
-    /// <summary>A screenshot in the strip, with its own undo history.</summary>
+    /// <summary>A screenshot or recording in the strip, with its own undo history.</summary>
     class Capture : INotifyPropertyChanged
     {
         public string Path;                 // null until saved
         public string Name { get; set; }
+        public bool Video { get; set; }      // a recording: shown as a still picture, played elsewhere
+        public string Length;               // of a recording made in this session
         public List<EditState> History = new List<EditState>();
         public int At = -1, SavedAt = -1;
         BitmapSource thumb;
@@ -63,11 +65,12 @@ namespace Cropmark
         internal readonly Stage Stage = new Stage();
         internal readonly ObservableCollection<Capture> Items = new ObservableCollection<Capture>();
         readonly ListBox strip; readonly TextBlock status, sizeText; readonly Popup settingsPopup;
-        readonly string[] hotkeys = { "Ctrl+Alt+A", "Ctrl+Alt+W", "Ctrl+Alt+S" };
-        readonly bool[] hotkeyOk = new bool[3];
+        readonly string[] hotkeys = { "Ctrl+Alt+A", "Ctrl+Alt+W", "Ctrl+Alt+S", "Ctrl+Alt+R" };
+        readonly bool[] hotkeyOk = new bool[4];
         Forms.NotifyIcon tray;
         IntPtr handle;
         bool busy, exiting;
+        Recorder recorder; RecordingBar bar;
 
         T Get<T>(string name) where T : class { return (T)Win.FindName(name); }
         Capture Current { get { return strip.SelectedItem as Capture; } }
@@ -87,6 +90,8 @@ namespace Cropmark
             Click("AreaBtn", delegate { Begin(CaptureMode.Area); });
             Click("WindowBtn", delegate { Begin(CaptureMode.Window); });
             Click("ScreenBtn", delegate { Begin(CaptureMode.Screen); });
+            Click("RecordBtn", delegate { ToggleRecording(); });
+            Click("PlayBtn", delegate { Play(); });
             Click("UndoBtn", delegate { Step(-1); });
             Click("RedoBtn", delegate { Step(1); });
             Click("CopyBtn", delegate { CopyCurrent(); });
@@ -166,8 +171,8 @@ namespace Cropmark
         {
             new WindowInteropHelper(Win).EnsureHandle();
             HwndSource.FromHwnd(handle).AddHook(Hook);
-            uint[] keys = { 'A', 'W', 'S' };
-            for (int i = 0; i < 3; i++) hotkeyOk[i] = Native.RegisterHotKey(handle, i + 1, 0x4000 | 2 | 1, keys[i]);
+            uint[] keys = { 'A', 'W', 'S', 'R' };
+            for (int i = 0; i < 4; i++) hotkeyOk[i] = Native.RegisterHotKey(handle, i + 1, 0x4000 | 2 | 1, keys[i]);
 
             tray = new Forms.NotifyIcon { Text = "Cropmark", Icon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location), Visible = true };
             var menu = new Forms.ContextMenuStrip();
@@ -176,6 +181,7 @@ namespace Cropmark
             menu.Items.Add("Capture area", null, delegate { Begin(CaptureMode.Area); });
             menu.Items.Add("Capture window", null, delegate { Begin(CaptureMode.Window); });
             menu.Items.Add("Capture screen", null, delegate { Begin(CaptureMode.Screen); });
+            menu.Items.Add("Start or stop recording", null, delegate { ToggleRecording(); });
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add("Exit", null, delegate { Exit(); });
             tray.ContextMenuStrip = menu;
@@ -185,10 +191,11 @@ namespace Cropmark
 
         IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
         {
-            if (msg == Native.WM_HOTKEY && w.ToInt32() >= 1 && w.ToInt32() <= 3)
+            if (msg == Native.WM_HOTKEY && w.ToInt32() >= 1 && w.ToInt32() <= 4)
             {
                 handled = true;
-                Begin((CaptureMode)(w.ToInt32() - 1));
+                if (w.ToInt32() == 4) ToggleRecording();
+                else Begin((CaptureMode)(w.ToInt32() - 1));
             }
             if (msg == 0x001A) ApplyTheme(SystemIsDark()); // WM_SETTINGCHANGE
             return IntPtr.Zero;
@@ -253,6 +260,93 @@ namespace Cropmark
             else if (result != null) AddCapture(result);
         }
 
+        // ---- recording ---------------------------------------------------------------------
+
+        async void ToggleRecording()
+        {
+            if (recorder != null) { FinishRecording(); return; }
+            if (busy) return;
+            busy = true;
+            bool wasVisible = Win.IsVisible && Win.WindowState != WindowState.Minimized;
+            string error = null;
+            Int32Rect? pick = null;
+            try
+            {
+                Stage.DropText(true);
+                settingsPopup.IsOpen = false;
+                if (wasVisible) { Win.Hide(); await Task.Delay(180); }
+                DesktopShot shot = ScreenGrabber.Grab();
+                var o = new SelectionOverlay(shot, CaptureMode.Record);
+                var done = new TaskCompletionSource<bool>();
+                o.Closed += delegate { done.TrySetResult(true); };
+                o.Show();
+                await done.Task;
+                pick = o.Result;
+                if (pick.HasValue && !Recorder.CanRecord(pick.Value)) error = "That area is too small to record. Choose at least 64 × 64 pixels.";
+                else if (pick.HasValue)
+                {
+                    if (Delay > 0) await Countdown.Run(Delay);
+                    var p = pick.Value;
+                    StartRecording(new Int32Rect(p.X + shot.Bounds.X, p.Y + shot.Bounds.Y, p.Width, p.Height));
+                }
+            }
+            catch (Exception ex)
+            {
+                error = "Recording couldn't start: " + ex.Message;
+                recorder = null;
+            }
+            busy = false;
+            if (error != null || (!pick.HasValue && wasVisible)) Reveal();
+            if (error != null) Say(error);
+            Refresh();
+        }
+
+        /// <summary>Starts recording part of the desktop, in physical pixels.</summary>
+        internal void StartRecording(Int32Rect area)
+        {
+            recorder = new Recorder(area, FreePath("Recording " + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss"), ".mp4"));
+            bar = new RecordingBar(recorder, area, Win.Resources, FinishRecording);
+            bar.Show();
+            recorder.Start();
+        }
+
+        internal void FinishRecording()
+        {
+            if (recorder == null) return;
+            var r = recorder;
+            recorder = null;
+            bar.Close();
+            string error = null;
+            try { r.Stop(); }
+            catch (Exception ex) { error = "The recording couldn't be saved. " + ex.Message; }
+            Reveal();
+            if (error == null)
+            {
+                var c = new Capture { Path = r.Path, Name = Path.GetFileNameWithoutExtension(r.Path), Video = true, Length = RecordingBar.Format(r.Elapsed) };
+                c.Push(new EditState { Image = r.Poster });
+                c.MarkSaved();
+                Items.Insert(0, c);
+                strip.SelectedItem = c;
+                strip.ScrollIntoView(c);
+            }
+            Refresh();
+            Say(error ?? "Recording saved");
+        }
+
+        void Play()
+        {
+            if (Current == null || !Current.Video) return;
+            try { Process.Start(Current.Path); }
+            catch (Exception ex) { Say("Couldn't play the recording. " + ex.Message); }
+        }
+
+        string FreePath(string name, string ext)
+        {
+            string path = Path.Combine(Set.Folder, name + ext);
+            for (int i = 2; File.Exists(path); i++) path = Path.Combine(Set.Folder, name + " (" + i + ")" + ext);
+            return path;
+        }
+
         internal void AddCapture(BitmapSource img)
         {
             var c = new Capture { Name = "Screenshot " + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss") };
@@ -285,11 +379,13 @@ namespace Cropmark
             try
             {
                 if (!Directory.Exists(Set.Folder)) return;
-                foreach (var f in new DirectoryInfo(Set.Folder).GetFiles("*.png").OrderByDescending(f => f.LastWriteTime).Take(30))
+                foreach (var f in new DirectoryInfo(Set.Folder).GetFiles().Where(IsOurs).OrderByDescending(f => f.LastWriteTime).Take(30))
                 {
                     try
                     {
-                        Items.Add(new Capture { Path = f.FullName, Name = Path.GetFileNameWithoutExtension(f.Name), Thumb = ScreenGrabber.ReadImage(f.FullName, 152) });
+                        bool video = f.Extension.ToLowerInvariant() == ".mp4";
+                        Items.Add(new Capture { Path = f.FullName, Name = Path.GetFileNameWithoutExtension(f.Name), Video = video,
+                            Thumb = video ? VideoThumbnail.Get(f.FullName, 256) : ScreenGrabber.ReadImage(f.FullName, 152) });
                     }
                     catch (Exception) { } // skip files that are not readable images
                 }
@@ -297,6 +393,12 @@ namespace Cropmark
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             if (Items.Count > 0) strip.SelectedIndex = 0;
+        }
+
+        static bool IsOurs(FileInfo f)
+        {
+            string e = f.Extension.ToLowerInvariant();
+            return e == ".png" || (e == ".mp4" && !f.Name.EndsWith(".partial.mp4", StringComparison.OrdinalIgnoreCase));
         }
 
         void ShowCurrent()
@@ -307,7 +409,7 @@ namespace Cropmark
             {
                 try
                 {
-                    c.Push(new EditState { Image = ScreenGrabber.ReadImage(c.Path, 0) });
+                    c.Push(new EditState { Image = c.Video ? VideoThumbnail.Get(c.Path, 1024) : ScreenGrabber.ReadImage(c.Path, 0) });
                     c.MarkSaved();
                 }
                 catch (Exception)
@@ -326,21 +428,26 @@ namespace Cropmark
         {
             var c = Current;
             bool any = c != null && c.At >= 0;
+            bool video = any && c.Video;
+            Stage.ReadOnly = video;
             Stage.Show(any ? c.State : null);
-            foreach (string n in new[] { "CopyBtn", "SaveAsBtn", "DeleteBtn", "Rail" }) Get<UIElement>(n).IsEnabled = any;
-            Get<UIElement>("Rail").Opacity = any ? 1 : 0.4;
+            foreach (string n in new[] { "CopyBtn", "SaveAsBtn", "DeleteBtn" }) Get<UIElement>(n).IsEnabled = any;
+            Get<UIElement>("Rail").IsEnabled = any && !video;
+            Get<UIElement>("Rail").Opacity = any && !video ? 1 : 0.4;
+            Get<UIElement>("PlayBtn").Visibility = video ? Visibility.Visible : Visibility.Collapsed;
+            Get<TextBlock>("RecordText").Text = recorder != null ? "Stop" : "Record";
             Get<UIElement>("SaveBtn").IsEnabled = any && c.Dirty;
             Get<UIElement>("UndoBtn").IsEnabled = any && c.At > 0;
             Get<UIElement>("RedoBtn").IsEnabled = any && c.At < c.History.Count - 1;
             Get<UIElement>("Empty").Visibility = any ? Visibility.Collapsed : Visibility.Visible;
             strip.Visibility = Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            sizeText.Text = any ? c.State.Image.PixelWidth + " × " + c.State.Image.PixelHeight : "";
+            sizeText.Text = video ? (c.Length == null ? "Recording" : "Recording, " + c.Length) : any ? c.State.Image.PixelWidth + " × " + c.State.Image.PixelHeight : "";
 
-            string[] btn = { "AreaBtn", "WindowBtn", "ScreenBtn" }, what = { "Area", "Window", "Screen" };
+            string[] btn = { "AreaBtn", "WindowBtn", "ScreenBtn", "RecordBtn" }, what = { "Area", "Window", "Screen", "Record" };
             string lines = "";
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 4; i++)
             {
-                Get<Button>(btn[i]).ToolTip = "Capture " + what[i].ToLower() + (hotkeyOk[i] ? " (" + hotkeys[i] + ")" : "");
+                Get<Button>(btn[i]).ToolTip = (i == 3 ? "Record the screen, without sound" : "Capture " + what[i].ToLower()) + (hotkeyOk[i] ? " (" + hotkeys[i] + ")" : "");
                 lines += (i > 0 ? "\n" : "") + what[i] + ": " + (hotkeyOk[i] ? hotkeys[i] : "shortcut in use by another app");
             }
             Get<TextBlock>("HotkeyText").Text = lines;
@@ -378,6 +485,16 @@ namespace Cropmark
         {
             Stage.DropText(true);
             if (Current == null) return;
+            if (Current.Video)
+            {
+                try
+                {
+                    Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { Current.Path });
+                    Say("Copied the video file");
+                }
+                catch (System.Runtime.InteropServices.ExternalException) { Say("Another app is using the clipboard. Choose Copy to try again."); }
+                return;
+            }
             Say(CopyImage(Current.State.Flatten()) ? "Copied" : "Another app is using the clipboard. Choose Copy to try again.");
         }
 
@@ -385,12 +502,7 @@ namespace Cropmark
         {
             try
             {
-                string path = c.Path;
-                if (path == null)
-                {
-                    path = Path.Combine(Set.Folder, c.Name + ".png");
-                    for (int i = 2; File.Exists(path); i++) path = Path.Combine(Set.Folder, c.Name + " (" + i + ").png");
-                }
+                string path = c.Path ?? FreePath(c.Name, ".png");
                 ScreenGrabber.WriteImage(c.State.Flatten(), path);
                 c.Path = path;
                 c.MarkSaved();
@@ -417,10 +529,12 @@ namespace Cropmark
             var c = Current;
             if (c == null) return;
             var d = new Microsoft.Win32.SaveFileDialog { FileName = c.Name, Filter = "PNG image|*.png|JPEG image|*.jpg", DefaultExt = ".png", InitialDirectory = Directory.Exists(Set.Folder) ? Set.Folder : "" };
+            if (c.Video) { d.Filter = "MP4 video|*.mp4"; d.DefaultExt = ".mp4"; }
             if (d.ShowDialog(Win) != true) return;
             try
             {
-                ScreenGrabber.WriteImage(c.State.Flatten(), d.FileName);
+                if (!c.Video) ScreenGrabber.WriteImage(c.State.Flatten(), d.FileName);
+                else if (!string.Equals(Path.GetFullPath(c.Path), Path.GetFullPath(d.FileName), StringComparison.OrdinalIgnoreCase)) File.Copy(c.Path, d.FileName, true);
                 if (c.Path == null) { c.Path = d.FileName; c.MarkSaved(); }
                 Say("Saved to " + d.FileName);
             }
@@ -514,6 +628,7 @@ namespace Cropmark
         void Exit()
         {
             if (busy) return;
+            FinishRecording();
             Stage.DropText(true);
             var dirty = Items.Where(c => c.Dirty).ToList();
             if (dirty.Count > 0)

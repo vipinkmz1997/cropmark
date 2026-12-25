@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cropmark: screenshots and screen recording for Windows</title>
+<meta name="description" content="Capture an area, a window or the whole screen, mark it up, or record it as a video. A small free app for Windows.">
+<link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--base:#E6ECF0;--panel:#fff;--bench:#D3DDE4;--ink:#16242E;--muted:#50616E;--accent:#D0006A;--accent-hover:#AD0058;--on:#fff;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--base:#202A33;--panel:#2E3B46;--bench:#151C23;--ink:#EDF2F5;--muted:#A3B2BE;--accent:#FF6BAE;--accent-hover:#FF8DC1;--on:#1B1016}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--base);color:var(--ink);font:400 1.0625rem/1.6 Barlow,"Segoe UI",sans-serif}
+a{color:inherit;text-underline-offset:.2em}
+a:focus-visible{outline:3px solid var(--ink);outline-offset:3px;border-radius:4px}
+.wrap{width:min(1120px,100% - 2.5rem);margin-inline:auto}
+header{display:flex;justify-content:space-between;align-items:center;padding-block:1.25rem}
+.name{display:flex;gap:.6rem;align-items:center;font-weight:600;font-size:1.2rem}
+.name img{width:28px;height:28px}
+h1,h2{font-weight:500;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(2.4rem,6vw,4.25rem);letter-spacing:-.015em;max-width:20ch}
+h2{font-size:clamp(1.7rem,3.2vw,2.3rem)}
+p{margin:0;max-width:62ch}
+.hero{position:relative;padding-block:clamp(2rem,5vw,4rem) clamp(3rem,7vw,6rem)}
+.lead{font-size:1.25rem;margin-block:1.25rem 1.75rem;max-width:46ch}
+.get{display:inline-block;background:var(--accent);color:var(--on);font-weight:600;font-size:1.125rem;padding:.8rem 1.5rem;border-radius:6px;text-decoration:none}
+.get:hover{background:var(--accent-hover)}
+.fine{color:var(--muted);margin-top:.9rem;font-size:1rem}
+.shot{position:relative;margin:clamp(3rem,6vw,4.5rem) 26px 0}
+.shot img{display:block;width:100%;height:auto;background:var(--bench)}
+.marks i{position:absolute;width:18px;height:18px;pointer-events:none}
+.marks i::before,.marks i::after{content:"";position:absolute;background:var(--mark,var(--accent))}
+.marks i::before{width:18px;height:2px}.marks i::after{width:2px;height:18px}
+.marks i:nth-of-type(1){left:-26px;top:-26px}.marks i:nth-of-type(1)::before{top:26px}.marks i:nth-of-type(1)::after{left:26px}
+.marks i:nth-of-type(2){right:-26px;top:-26px}.marks i:nth-of-type(2)::before{top:26px}.marks i:nth-of-type(2)::after{right:26px}
+.marks i:nth-of-type(3){left:-26px;bottom:-26px}.marks i:nth-of-type(3)::before{bottom:26px}.marks i:nth-of-type(3)::after{left:26px}
+.marks i:nth-of-type(4){right:-26px;bottom:-26px}.marks i:nth-of-type(4)::before{bottom:26px}.marks i:nth-of-type(4)::after{right:26px}
+.try{display:none;color:var(--muted);margin-top:2.6rem;text-align:center;max-width:none}
+@media (hover:hover) and (pointer:fine){.try{display:block}.hero{cursor:crosshair}}
+#pick{position:absolute;display:none;border:2px solid #E60074;background:rgb(230 0 116/.09);pointer-events:none;--mark:#E60074;z-index:2}
+#pick span{position:absolute;left:0;top:calc(100% + 12px);background:#16242E;color:#fff;padding:.15rem .6rem;border-radius:5px;white-space:nowrap;font-weight:500;font-variant-numeric:tabular-nums}
+.band{background:var(--panel);padding-block:clamp(3rem,7vw,5.5rem)}
+.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:2rem clamp(2rem,6vw,5rem)}
+dl{margin:0}
+.modes>div{display:grid;grid-template-columns:7rem 1fr auto;gap:.25rem 1rem;align-items:baseline;padding-block:1rem;border-top:1px solid var(--bench)}
+.modes>div:first-child{border-top:0;padding-top:.3rem}
+dt{font-weight:600;font-size:1.15rem}dd{margin:0}
+kbd{font:500 .95rem Barlow,"Segoe UI",sans-serif;background:var(--base);border-radius:5px;padding:.2rem .55rem;white-space:nowrap}
+.plain{padding-block:clamp(3rem,7vw,5.5rem)}
+.stack>*+*{margin-top:1rem}
+footer{padding-block:1.5rem 2.5rem;color:var(--muted)}
+@media (max-width:760px){.two{grid-template-columns:1fr}.modes>div{grid-template-columns:1fr auto}.modes dd:first-of-type{grid-column:1/-1;grid-row:2}}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <div class="name"><img src="icon.png" alt="">Cropmark</div>
+  <a href="https://github.com/vipinkmz1997/cropmark">Source on GitHub</a>
+</header>
+
+<main>
+  <section class="hero" id="hero">
+    <div class="wrap">
+      <h1>Capture, mark up and record your screen</h1>
+      <p class="lead">Cropmark is a small, free app for Windows. Take a screenshot, point at what matters, and paste it where you need it.</p>
+      <!-- Points at the installer on the main branch, so it always downloads the newest one. -->
+      <a class="get" href="https://github.com/vipinkmz1997/cropmark/raw/main/installer/CropmarkSetup.exe">Download for Windows</a>
+      <p class="fine">For 64-bit Windows 10 and 11. The download is under 1 MB. <a href="#install">Before you install</a></p>
+      <div class="shot marks">
+        <i></i><i></i><i></i><i></i>
+        <picture>
+          <source srcset="app-dark.webp" media="(prefers-color-scheme:dark)">
+          <img src="app-light.webp" width="2211" height="1444" alt="Cropmark with a screenshot of a walking plan. One line is highlighted, a booking number is pixelated, and an arrow labelled Turn left here points at a map." draggable="false">
+        </picture>
+      </div>
+      <p class="try">Drag anywhere up here to see how selecting an area works.</p>
+    </div>
+    <div id="pick" class="marks" aria-hidden="true"><i></i><i></i><i></i><i></i><span></span></div>
+  </section>
+
+  <section class="band">
+    <div class="wrap two">
+      <div class="stack">
+        <h2>Four ways to capture, from any app</h2>
+        <p>Each one has a shortcut. Add a 3 or 10 second delay when you need time to open a menu first.</p>
+      </div>
+      <dl class="modes">
+        <div><dt>Area</dt><dd>Drag over what you want, with a magnifier for exact edges.</dd><dd><kbd>Ctrl+Alt+A</kbd></dd></div>
+        <div><dt>Window</dt><dd>Point at a window and click.</dd><dd><kbd>Ctrl+Alt+W</kbd></dd></div>
+        <div><dt>Screen</dt><dd>Everything on the monitor you’re using.</dd><dd><kbd>Ctrl+Alt+S</kbd></dd></div>
+        <div><dt>Record</dt><dd>An area or the whole screen as an MP4 video, without sound. Pause whenever you like.</dd><dd><kbd>Ctrl+Alt+R</kbd></dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="plain">
+    <div class="wrap two">
+      <h2>Mark it up before you share it</h2>
+      <div class="stack">
+        <p>Draw arrows, boxes and freehand lines, highlight a sentence, add text, or crop to the part that counts. Every step can be undone.</p>
+        <p>Pixelate names and numbers you’d rather keep private. The original pixels are replaced in the picture you save.</p>
+        <p>Captures are copied and saved to your Pictures folder as you take them. Both can be turned off. Nothing is uploaded.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="install">
+    <div class="wrap two">
+      <h2>Before you install</h2>
+      <div class="stack">
+        <p>Cropmark isn’t signed with a paid certificate yet, so Windows may warn you about the installer. If Smart App Control is on, it may block Cropmark completely.</p>
+        <p>In that case, leave the protection on and use the <a href="https://github.com/vipinkmz1997/cropmark#python-version-python">Python version</a>. It has the same screenshot and markup tools, but no recording.</p>
+        <p>The installer adds Cropmark for your account only and doesn’t ask for administrator rights. You can remove it in Settings, under Installed apps.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">The <a href="https://github.com/vipinkmz1997/cropmark">full source code</a> is on GitHub.</footer>
+
+<script>
+// Lets visitors try the app's area selection on the page itself. Mouse only; links and touch scrolling are left alone.
+(function () {
+  var hero = document.getElementById('hero'), pick = document.getElementById('pick'), label = pick.querySelector('span'), start = null;
+  function at(e) {
+    var r = hero.getBoundingClientRect();
+    return { x: Math.max(0, Math.min(r.width, e.clientX - r.left)), y: Math.max(0, Math.min(r.height, e.clientY - r.top)) };
+  }
+  hero.addEventListener('pointerdown', function (e) {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('a')) return;
+    e.preventDefault();
+    start = at(e);
+    pick.style.display = 'none';
+    hero.setPointerCapture(e.pointerId);
+  });
+  hero.addEventListener('pointermove', function (e) {
+    if (!start) return;
+    var p = at(e), w = Math.abs(p.x - start.x), h = Math.abs(p.y - start.y);
+    pick.style.cssText = 'display:block;left:' + Math.min(p.x, start.x) + 'px;top:' + Math.min(p.y, start.y) + 'px;width:' + w + 'px;height:' + h + 'px';
+    label.textContent = Math.round(w) + ' × ' + Math.round(h);
+  });
+  function end() { start = null; }
+  hero.addEventListener('pointerup', end);
+  hero.addEventListener('pointercancel', end);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { end(); pick.style.display = 'none'; } });
+})();
+</script>
+</body>
+</html>

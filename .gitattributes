@@ -2,3 +2,5 @@
 *.cmd text eol=crlf
 *.ico binary
 *.exe binary
+*.webp binary
+*.png binary

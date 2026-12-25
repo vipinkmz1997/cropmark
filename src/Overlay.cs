@@ -11,7 +11,7 @@ using System.Windows.Threading;
 
 namespace Cropmark
 {
-    enum CaptureMode { Area, Window, Screen }
+    enum CaptureMode { Area, Window, Screen, Record }
 
     static class Draw
     {
@@ -60,7 +60,7 @@ namespace Cropmark
             Background = Brushes.Black;
             WindowStartupLocation = WindowStartupLocation.Manual;
             Left = Top = 0; Width = Height = 100;
-            Cursor = mode == CaptureMode.Area ? Cursors.Cross : Cursors.Hand;
+            Cursor = mode == CaptureMode.Window ? Cursors.Hand : Cursors.Cross;
             layer = new Layer(shot, mode);
             var g = new Grid();
             g.Children.Add(new Backdrop(shot.Image));
@@ -157,6 +157,8 @@ namespace Cropmark
                 Int32Rect r = Target();
                 start = null;
                 InvalidateVisual();
+                // When recording, a click without a drag means the whole screen.
+                if (mode == CaptureMode.Record && (r.Width < 5 || r.Height < 5)) return ScreenGrabber.MonitorAtCursor(shot);
                 // A stray click in area mode is not a selection.
                 if (r.IsEmpty || r.Width < 3 || r.Height < 3) return null;
                 return r;
@@ -200,7 +202,7 @@ namespace Cropmark
                     Draw.CropMarks(dc, edge, new Pen(Brushes.White, 2), 6 * s, 14 * s);
                     Label(dc, t.Width + " × " + t.Height, new Point(r.Left, r.Bottom + 10 * s), s, r);
                 }
-                if (mode == CaptureMode.Area) Loupe(dc, s);
+                if (mode != CaptureMode.Window) Loupe(dc, s);
                 if (start == null) Hint(dc, s);
                 dc.Pop();
             }
@@ -220,7 +222,9 @@ namespace Cropmark
 
             void Hint(DrawingContext dc, double s)
             {
-                string text = mode == CaptureMode.Area ? "Drag to select an area. Esc to cancel." : "Click the window you want. Esc to cancel.";
+                string text = mode == CaptureMode.Area ? "Drag to select an area. Esc to cancel."
+                    : mode == CaptureMode.Record ? "Drag over the area to record, or click to record the whole screen. Esc to cancel."
+                    : "Click the window you want. Esc to cancel.";
                 var m = ScreenGrabber.MonitorAtCursor(shot);
                 if (m.IsEmpty) return;
                 var f = Draw.Text(text, 16 * s, Brushes.White, this);

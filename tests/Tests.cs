@@ -47,6 +47,45 @@ namespace Cropmark
             ScreenGrabber.WriteImage(r, Path.Combine(dir, name + ".png"));
         }
 
+        static void Wait(int ms)
+        {
+            var f = new DispatcherFrame();
+            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
+            t.Tick += delegate { t.Stop(); f.Continue = false; };
+            t.Start();
+            Dispatcher.PushFrame(f);
+        }
+        static Window OpenBar() { foreach (Window w in Application.Current.Windows) if (w is RecordingBar) return w; return null; }
+        static void Press(Window w, string text)
+        {
+            foreach (var c in ((System.Windows.Controls.Panel)w.Content).Children)
+            {
+                var b = c as System.Windows.Controls.Button;
+                if (b != null && (string)b.Content == text) { b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); return; }
+            }
+            throw new Exception("No button " + text);
+        }
+        static bool Near(Color c, int r, int g, int b) { return Math.Abs(c.R - r) < 16 && Math.Abs(c.G - g) < 16 && Math.Abs(c.B - b) < 16; }
+        /// <summary>True if the corners and edges of the area show only the given colour, so no outline or control leaked in.</summary>
+        static bool GrabHasNo(Int32Rect r, Color c)
+        {
+            var d = ScreenGrabber.Grab();
+            var im = ScreenGrabber.Crop(d.Image, new Int32Rect(r.X - d.Bounds.X, r.Y - d.Bounds.Y, r.Width, r.Height));
+            foreach (int x in new[] { 0, r.Width / 2, r.Width - 1 }) foreach (int y in new[] { 0, r.Height - 1 })
+                { var p = Px(im, x, y); if (!Near(Color.FromRgb(p[2], p[1], p[0]), c.R, c.G, c.B)) return false; }
+            return true;
+        }
+        static Color FrameAt(MediaPlayer m, double s)
+        {
+            m.Position = TimeSpan.FromSeconds(s); Wait(700);
+            var dv = new DrawingVisual();
+            using (var dc = dv.RenderOpen()) dc.DrawVideo(m, new Rect(0, 0, 500, 300));
+            var b = new RenderTargetBitmap(500, 300, 96, 96, PixelFormats.Pbgra32);
+            b.Render(dv);
+            var p = Px(b, 60, 60);
+            return Color.FromRgb(p[2], p[1], p[0]);
+        }
+
         [STAThread]
         static int Main(string[] args)
         {
@@ -106,8 +145,49 @@ namespace Cropmark
                 ScreenGrabber.WriteImage(img, jpg);
                 Check("JPEG export", File.ReadAllBytes(jpg)[0] == 0xFF && File.ReadAllBytes(jpg)[1] == 0xD8);
 
+                // Record a coloured window of our own, with a pause in the middle.
+                var patch = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowActivated = false, ShowInTaskbar = false, Topmost = true,
+                    Background = new SolidColorBrush(Color.FromRgb(20, 160, 90)), WindowStartupLocation = WindowStartupLocation.Manual, Left = 40, Top = 40, Width = 640, Height = 420 };
+                patch.Show();
+                Wait(400);
+                IntPtr ph = new System.Windows.Interop.WindowInteropHelper(patch).Handle;
+                Native.RECT pr; Native.DwmGetWindowAttribute(ph, 9, out pr, 16);
+                var zone = new Int32Rect(pr.Left + 20, pr.Top + 20, 501, 301);
+                main.StartRecording(zone);
+                Wait(1500);
+                var bar = OpenBar();
+                Shoot((FrameworkElement)bar.Content, shots, "recording-bar");
+                bool absent = GrabHasNo(zone, Color.FromRgb(20, 160, 90));
+                Press(bar, "Pause"); Wait(1000); Press(bar, "Resume"); Wait(1000);
+                patch.Background = new SolidColorBrush(Color.FromRgb(200, 40, 40)); Wait(500);
+                main.FinishRecording(); patch.Close(); Pump();
+                Capture v = main.Items[0];
+                Check("recording is saved and listed", v.Video && !v.Dirty && new FileInfo(v.Path).Length > 1000 && Directory.GetFiles(set.Folder, "*.partial.mp4").Length == 0);
+                Check("controls stay out of the recorded area", absent);
+                var player = new MediaPlayer { ScrubbingEnabled = true, Volume = 0 };
+                bool opened = false; string bad = null;
+                player.MediaOpened += delegate { opened = true; };
+                player.MediaFailed += delegate(object s, ExceptionEventArgs e) { bad = e.ErrorException.Message; };
+                player.Open(new Uri(v.Path)); player.Pause();
+                for (int i = 0; i < 50 && !opened && bad == null; i++) Wait(100);
+                double secs = opened && player.NaturalDuration.HasTimeSpan ? player.NaturalDuration.TimeSpan.TotalSeconds : 0;
+                Console.WriteLine("      " + (bad ?? player.NaturalVideoWidth + "x" + player.NaturalVideoHeight + ", " + secs.ToString("0.00") + " s, shown as " + v.Length));
+                Check("video opens with even dimensions", player.NaturalVideoWidth == 500 && player.NaturalVideoHeight == 300);
+                Check("the pause is left out", secs > 2.5 && secs < 3.8);
+                Color a = FrameAt(player, 0.5), z = FrameAt(player, secs - 0.15);
+                Console.WriteLine("      start " + a + ", end " + z);
+                Check("video shows what was on screen", Near(a, 20, 160, 90) && Near(z, 200, 40, 40));
+                player.Close();
+                Shoot(main.Win, shots, "recording-dark");
+                bool threw = false;
+                var small = new Recorder(new Int32Rect(0, 0, 100, 100), Path.Combine(tmp, "x\\none.mp4"));
+                small.Pause(); 
+                try { Directory.Delete(Path.Combine(tmp, "x")); small.Start(); Wait(300); small.Stop(); } catch (Exception) { threw = true; }
+                Check("a recording that can't be written reports an error", threw);
+
                 var again = new MainWindow(set);
-                Check("recent captures reload", again.Items.Count == 3);
+                Check("recent captures reload", again.Items.Count == 4 && again.Items[0].Video && again.Items[0].Thumb.PixelWidth > 100);
+                again.Win.Close();
 
                 // Selection overlay on the sample image, never on the real desktop.
                 var shot = new DesktopShot { Image = img, Bounds = new Int32Rect(0, 0, 1600, 1000), Windows = new System.Collections.Generic.List<Int32Rect> { new Int32Rect(192, 150, 1216, 700) } };

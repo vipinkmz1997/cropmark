@@ -9,7 +9,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Cropmark Setup")]
 [assembly: AssemblyProduct("Cropmark")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 namespace CropmarkSetup
 {
@@ -60,7 +60,7 @@ namespace CropmarkSetup
             using (var k = Registry.CurrentUser.CreateSubKey(Key))
             {
                 k.SetValue("DisplayName", "Cropmark");
-                k.SetValue("DisplayVersion", "1.0.0");
+                k.SetValue("DisplayVersion", "1.1.0");
                 k.SetValue("DisplayIcon", App);
                 k.SetValue("InstallLocation", Dir);
                 k.SetValue("UninstallString", "\"" + Remover + "\" /uninstall");

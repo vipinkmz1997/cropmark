@@ -1,6 +1,6 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Cropmark" Width="1120" Height="760" MinWidth="860" MinHeight="650"
+        Title="Cropmark" Width="1120" Height="760" MinWidth="920" MinHeight="650"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14"
         Background="{DynamicResource Base}" Foreground="{DynamicResource Ink}">
@@ -108,6 +108,8 @@
         <Path Style="{StaticResource Icon}" Data="M3,4 H17 V16 H3 Z M3,8 H17"/><TextBlock Text="Window" Margin="8,0,0,0" VerticalAlignment="Center"/></StackPanel></Button>
       <Button x:Name="ScreenBtn" Style="{StaticResource Solid}"><StackPanel Orientation="Horizontal">
         <Path Style="{StaticResource Icon}" Data="M2,4 H18 V14 H2 Z M7,17 H13 M10,14 V17"/><TextBlock Text="Screen" Margin="8,0,0,0" VerticalAlignment="Center"/></StackPanel></Button>
+      <Button x:Name="RecordBtn" Style="{StaticResource Solid}"><StackPanel Orientation="Horizontal">
+        <Path Style="{StaticResource Icon}" Data="M10,3 A7,7 0 1 1 9.99,3 Z M10,7 A3,3 0 1 1 9.99,7 Z"/><TextBlock x:Name="RecordText" Text="Record" Margin="8,0,0,0" VerticalAlignment="Center"/></StackPanel></Button>
       <TextBlock Text="Delay" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="12,0,6,0"/>
       <RadioButton x:Name="Delay0" Style="{StaticResource DelayBtn}" Content="Off" GroupName="delay" IsChecked="True" AutomationProperties.Name="No delay"/>
       <RadioButton x:Name="Delay3" Style="{StaticResource DelayBtn}" Content="3 s" GroupName="delay" AutomationProperties.Name="3 second delay"/>
@@ -153,6 +155,8 @@
         <RadioButton x:Name="Thick" Style="{StaticResource ToolBtn}" Height="26" GroupName="size" ToolTip="Thick" AutomationProperties.Name="Thick line"><Rectangle Width="18" Height="8" RadiusX="4" RadiusY="4" Fill="{Binding RelativeSource={RelativeSource AncestorType=RadioButton}, Path=Foreground}"/></RadioButton>
       </StackPanel>
       <Border Grid.Column="1" x:Name="StageHost" Background="{DynamicResource Bench}" CornerRadius="8"/>
+      <Button x:Name="PlayBtn" Grid.Column="1" Style="{StaticResource Primary}" Margin="0" Height="46" Padding="20,0" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" ToolTip="Open in your video player">
+        <StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="M6,3 L16,10 L6,17 Z"/><TextBlock Text="Play" Margin="8,0,0,0" VerticalAlignment="Center"/></StackPanel></Button>
       <StackPanel x:Name="Empty" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Width="440">
         <Grid Height="210" Width="380">
           <Path Stroke="{DynamicResource Accent}" StrokeThickness="2" Data="M20,0 V18 M0,20 H18 M360,0 V18 M362,20 H380 M20,192 V210 M0,190 H18 M360,192 V210 M362,190 H380"/>
@@ -173,11 +177,14 @@
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
           <Border x:Name="b" BorderBrush="Transparent" BorderThickness="2" CornerRadius="4" Padding="2" Background="{DynamicResource Bench}">
             <Grid><ContentPresenter/>
+              <Border x:Name="film" Background="#16242E" CornerRadius="3" Width="24" Height="20" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="4" Visibility="Collapsed">
+                <Path Data="M0,0 L8,5 L0,10 Z" Fill="White" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
               <Ellipse x:Name="dot" Width="11" Height="11" Fill="{DynamicResource Accent}" Stroke="{DynamicResource Panel}" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="3" Visibility="Collapsed" ToolTip="Not saved"/>
             </Grid></Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Muted}"/></Trigger>
             <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+            <DataTrigger Binding="{Binding Video}" Value="True"><Setter TargetName="film" Property="Visibility" Value="Visible"/></DataTrigger>
             <DataTrigger Binding="{Binding Dirty}" Value="True"><Setter TargetName="dot" Property="Visibility" Value="Visible"/></DataTrigger>
           </ControlTemplate.Triggers>
         </ControlTemplate></Setter.Value></Setter>

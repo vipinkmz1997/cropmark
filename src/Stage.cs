@@ -126,6 +126,7 @@ namespace Cropmark
             new FrameworkPropertyMetadata(Brushes.Gray, FrameworkPropertyMetadataOptions.AffectsRender));
         public Brush MarkBrush { get { return (Brush)GetValue(MarkBrushProperty); } set { SetValue(MarkBrushProperty, value); } }
 
+        public bool ReadOnly;
         public Tool Tool = Tool.Arrow;
         public Color Ink = Draw.Magenta;
         public double Stroke = 5;
@@ -195,7 +196,7 @@ namespace Cropmark
 
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
         {
-            if (state == null || (box != null && box.IsMouseOver)) return;
+            if (state == null || ReadOnly || (box != null && box.IsMouseOver)) return;
             if (box != null) { DropText(true); e.Handled = true; return; }
             Focus();
             Point p = e.GetPosition(this);
@@ -210,7 +211,7 @@ namespace Cropmark
         protected override void OnMouseMove(MouseEventArgs e)
         {
             if (state == null) return;
-            Cursor = !view.Contains(e.GetPosition(this)) ? Cursors.Arrow : Tool == Tool.Text ? Cursors.IBeam : Cursors.Cross;
+            Cursor = ReadOnly || !view.Contains(e.GetPosition(this)) ? Cursors.Arrow : Tool == Tool.Text ? Cursors.IBeam : Cursors.Cross;
             if (live == null) return;
             Point p = ToImage(e.GetPosition(this));
             if (live.Kind != Tool.Pen && live.Points.Count > 1) live.Points[1] = p; else live.Points.Add(p);
