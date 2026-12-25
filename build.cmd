@@ -12,5 +12,5 @@ if "%1"=="test" (
   exit /b
 )
 "%FW%\csc.exe" %OPTS% %REFS% /target:winexe /main:Cropmark.Program /win32icon:assets\app.ico /out:Cropmark.exe src\*.cs || exit /b 1
-"%FW%\csc.exe" /nologo /optimize+ /platform:x64 /win32manifest:src\app.manifest /win32icon:assets\app.ico /target:winexe /resource:Cropmark.exe,Cropmark.exe /r:System.Drawing.dll /r:System.Windows.Forms.dll /out:CropmarkSetup.exe installer\Setup.cs || exit /b 1
-echo Built Cropmark.exe and CropmarkSetup.exe
+"%FW%\csc.exe" /nologo /optimize+ /platform:x64 /win32manifest:src\app.manifest /win32icon:assets\app.ico /target:winexe /resource:Cropmark.exe,Cropmark.exe /r:System.Drawing.dll /r:System.Windows.Forms.dll /out:installer\CropmarkSetup.exe installer\Setup.cs || exit /b 1
+echo Built Cropmark.exe and installer\CropmarkSetup.exe

@@ -16,10 +16,9 @@ Checks: `python python\test_cropmark.py`
 
 ## Windows version (`src\`)
 
-Run `build.cmd` first; the programs it makes are not kept in this repository.
-`CropmarkSetup.exe` installs Cropmark for your account, with a Start menu entry. Remove it in Settings > Apps > Installed apps.
+`installer\CropmarkSetup.exe` installs Cropmark for your account, with a Start menu entry. Remove it in Settings > Apps > Installed apps.
 
-- `build.cmd` builds `Cropmark.exe` and `CropmarkSetup.exe` with the C# compiler included in Windows.
+- `build.cmd` builds `Cropmark.exe` and `installer\CropmarkSetup.exe` with the C# compiler included in Windows.
 - `build.cmd test` builds and runs the checks in `tests\`.
 
 Both programs are unsigned. Smart App Control checks programs every time they start, so while it is on

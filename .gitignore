@@ -1,3 +1,4 @@
 *.exe
+!installer/CropmarkSetup.exe
 *.lnk
 __pycache__/
