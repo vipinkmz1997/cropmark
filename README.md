@@ -30,5 +30,5 @@ it may block Cropmark even after it was installed with the protection off. The P
 
 ## Web page (`docs\`)
 
-Served by GitHub Pages from the `docs` folder on `main`. Its download link points at `installer\CropmarkSetup.exe` on `main`,
+Served by GitHub Pages at https://vipinkmz1997.github.io/cropmark/. The top-level `index.html` sends visitors to `docs`. Its download link points at `installer\CropmarkSetup.exe` on `main`,
 so pushing a new installer updates the download.
